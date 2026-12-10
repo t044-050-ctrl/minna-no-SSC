@@ -397,8 +397,25 @@
         <div class="flex flex-wrap items-center justify-between gap-2 py-2 shrink-0">
           <div class="flex items-center gap-1.5 flex-wrap">
             <button onclick="filterCategory('all')" id="cat-tab-all" class="px-3.5 py-1.5 rounded-full font-bold text-[clamp(11px,1.15vw,15px)] border-2 transition-colors">
-          <!-- 先生向け：事前イラスト一括生成＆完成版HTML書き出しツール -->
+              すべて (70)
+            </button>
+            <button onclick="filterCategory('school')" id="cat-tab-school" class="px-3.5 py-1.5 rounded-full font-bold text-[clamp(11px,1.15vw,15px)] border-2 transition-colors">
+              🏫 学校生活 (30)
+            </button>
+            <button onclick="filterCategory('trouble')" id="cat-tab-trouble" class="px-3.5 py-1.5 rounded-full font-bold text-[clamp(11px,1.15vw,15px)] border-2 transition-colors">
+              💡 トラブル・気持ち (25)
+            </button>
+            <button onclick="filterCategory('home')" id="cat-tab-home" class="px-3.5 py-1.5 rounded-full font-bold text-[clamp(11px,1.15vw,15px)] border-2 transition-colors">
+              🏠 家庭生活 (15)
+            </button>
+          </div>
+
+          <!-- 先生向け：Nano Banana APIキー設定・事前イラスト一括生成＆完成版HTML書き出しツール -->
           <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center bg-white border-2 border-stone-300 rounded-xl px-2 py-1 gap-1.5">
+              <span class="text-[clamp(10px,1vw,13px)] font-bold text-stone-600">🔑APIキー:</span>
+              <input type="password" id="input-gemini-apikey" onchange="saveUserApiKey(this.value)" placeholder="任意(AIza...)" class="w-24 sm:w-32 text-[clamp(10px,1vw,13px)] text-stone-800 bg-transparent outline-none select-text" style="-webkit-user-select: text; user-select: text;" />
+            </div>
             <span id="cache-status-badge" class="bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-1 rounded-lg font-black text-[clamp(10px,1.05vw,14px)]">
               作成済: 0 / 70枚
             </span>
@@ -417,6 +434,8 @@
         <div id="index-grid" class="flex-1 overflow-y-auto custom-scroll grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-2.5 pr-1">
           <!-- JSで70枚のカードボタンを生成 -->
         </div>
+        <!-- 個別画像アップロード用隠しinput -->
+        <input type="file" id="hidden-image-uploader" accept="image/*" class="hidden" onchange="handleManualImageUpload(event)" />
       </div>
     </div>
 
@@ -2514,18 +2533,24 @@ const IllustDB = {
 };
 
 // 指数バックオフ付き Fetch ヘルパー（リトライ時はコンソールにエラーログを出さない）
-async function fetchWithBackoff(url, options, maxRetries = 4) {
-  let delay = 1000;
+async function fetchWithBackoff(url, options, maxRetries = 2) {
+  let delay = 800;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const response = await fetch(url, options);
       if (response.ok) {
         return await response.json();
       }
+      if (response.status === 400 || response.status === 401 || response.status === 403 || response.status === 404) {
+        throw new Error(`HTTP_${response.status}`);
+      }
       if (attempt === maxRetries) {
-        throw new Error(`HTTP ${response.status}`);
+        throw new Error(`HTTP_${response.status}`);
       }
     } catch (err) {
+      if (err.message && (err.message.startsWith('HTTP_400') || err.message.startsWith('HTTP_401') || err.message.startsWith('HTTP_403') || err.message.startsWith('HTTP_404'))) {
+        throw err;
+      }
       if (attempt === maxRetries) {
         throw err;
       }
@@ -2535,7 +2560,366 @@ async function fetchWithBackoff(url, options, maxRetries = 4) {
   }
 }
 
-// Nano Banana (gemini-3.1-flash-image) による日本の教科書風イラスト生成
+// APIキー管理
+function getUserApiKey() {
+  const inputEl = document.getElementById('input-gemini-apikey');
+  if (inputEl && inputEl.value.trim()) {
+    return inputEl.value.trim();
+  }
+  try {
+    return localStorage.getItem('social_skill_gemini_api_key') || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveUserApiKey(val) {
+  try {
+    localStorage.setItem('social_skill_gemini_api_key', (val || '').trim());
+    if ((val || '').trim()) {
+      showToast('🔑 Nano Banana APIキーを 保存(ほぞん)しました！AIイラスト生成(せいせい)が 使(つか)えます。');
+    }
+  } catch {
+    // 無視
+  }
+}
+
+// APIキー未設定・オフライン時でも日本の小学校の教科書風タッチで温かみのあるイラストを描画する内蔵エンジン
+function renderBuiltinTextbookIllustration(card) {
+  return new Promise((resolve) => {
+    const W = 640;
+    const H = 480;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    const scene = card.scene || { bg: 'classroom', p1: { pose: 'smile', face: 'smile' }, p2: null };
+    const bgType = scene.bg || 'classroom';
+
+    // 1. やさしい水彩紙風の背景グラデーション
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    if (bgType.includes('playground') || bgType.includes('park')) {
+      bgGrad.addColorStop(0, '#E3F4FD');
+      bgGrad.addColorStop(0.65, '#F5FBE8');
+      bgGrad.addColorStop(1, '#E9DFC9');
+    } else if (bgType.includes('gym')) {
+      bgGrad.addColorStop(0, '#FFF6E5');
+      bgGrad.addColorStop(0.68, '#F6E8CE');
+      bgGrad.addColorStop(1, '#DFC39B');
+    } else if (bgType.includes('home')) {
+      bgGrad.addColorStop(0, '#FFF8EC');
+      bgGrad.addColorStop(0.7, '#FBEEDB');
+      bgGrad.addColorStop(1, '#E6CFAF');
+    } else if (bgType.includes('restroom')) {
+      bgGrad.addColorStop(0, '#EAF8F5');
+      bgGrad.addColorStop(0.7, '#F5FCFA');
+      bgGrad.addColorStop(1, '#D7ECE7');
+    } else {
+      bgGrad.addColorStop(0, '#FFFDF6');
+      bgGrad.addColorStop(0.68, '#F9F1DF');
+      bgGrad.addColorStop(1, '#E5CFAF');
+    }
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 水彩のにじみ（パステルサークル）
+    const blobs = [
+      { x: 110, y: 90, r: 120, c: 'rgba(255, 224, 178, 0.35)' },
+      { x: 520, y: 110, r: 130, c: 'rgba(187, 222, 251, 0.32)' },
+      { x: 320, y: 240, r: 170, c: 'rgba(255, 249, 196, 0.35)' }
+    ];
+    blobs.forEach(b => {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fillStyle = b.c;
+      ctx.fill();
+    });
+
+    // 2. 場面ごとの背景要素（日本の小学校・家庭の風景）
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (bgType.includes('classroom')) {
+      // 教室の黒板・窓・床
+      ctx.fillStyle = '#E8D3B5';
+      ctx.fillRect(0, 340, W, 140);
+      ctx.strokeStyle = '#C7AE8B';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 340);
+      ctx.lineTo(W, 340);
+      ctx.stroke();
+
+      // 窓（陽光）
+      ctx.fillStyle = bgType.includes('rain') ? '#CFD8DC' : '#E1F5FE';
+      ctx.strokeStyle = '#B09878';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(42, 48, 130, 150, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(107, 48);
+      ctx.lineTo(107, 198);
+      ctx.moveTo(42, 123);
+      ctx.lineTo(172, 123);
+      ctx.stroke();
+
+      // 黒板
+      ctx.fillStyle = '#3B6E52';
+      ctx.strokeStyle = '#9E7B56';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(210, 44, 375, 165, 10);
+      ctx.fill();
+      ctx.stroke();
+    } else if (bgType.includes('hallway') || bgType.includes('staffroom')) {
+      // 廊下
+      ctx.fillStyle = '#E5CFAF';
+      ctx.fillRect(0, 330, W, 150);
+      ctx.fillStyle = '#F7EFE0';
+      ctx.fillRect(0, 210, W, 120);
+      ctx.strokeStyle = '#C5AE8E';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(60, 60, 140, 270);
+      ctx.strokeRect(440, 60, 140, 270);
+    } else if (bgType.includes('playground')) {
+      // 校庭
+      ctx.fillStyle = '#DCECC8';
+      ctx.fillRect(0, 315, W, 165);
+      // 雲
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.arc(130, 85, 28, 0, Math.PI * 2);
+      ctx.arc(160, 80, 34, 0, Math.PI * 2);
+      ctx.arc(192, 88, 25, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (bgType.includes('home')) {
+      // 家庭のリビング・部屋
+      ctx.fillStyle = '#E7D1B1';
+      ctx.fillRect(0, 345, W, 135);
+      ctx.fillStyle = '#FFFDF9';
+      ctx.strokeStyle = '#C8B08E';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(450, 55, 130, 130, 12);
+      ctx.fill();
+      ctx.stroke();
+      if (bgType.includes('bedroom')) {
+        // 夜空と月
+        ctx.fillStyle = '#37474F';
+        ctx.beginPath();
+        ctx.roundRect(454, 59, 122, 122, 10);
+        ctx.fill();
+        ctx.fillStyle = '#FFE082';
+        ctx.beginPath();
+        ctx.arc(515, 110, 24, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 3. 温かみのある絵本風キャラクター描画ヘルパー
+    function drawCharacter(cx, cy, options = {}) {
+      const isAdult = options.role === 'teacher' || options.role === 'parent';
+      const scale = isAdult ? 1.16 : 1.0;
+      const face = options.face || 'smile';
+      const pose = options.pose || 'smile';
+      const shirtColor = options.role === 'teacher'
+        ? '#81C784'
+        : options.role === 'parent'
+          ? '#FFCC80'
+          : options.isSecond
+            ? '#90CAF9'
+            : '#FFAB91';
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+
+      // 足元の影
+      ctx.fillStyle = 'rgba(92, 75, 56, 0.14)';
+      ctx.beginPath();
+      ctx.ellipse(0, 118, 48, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 脚
+      ctx.fillStyle = '#5C6BC0';
+      ctx.strokeStyle = '#4A3B32';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.roundRect(-24, 65, 18, 48, 8);
+      ctx.roundRect(6, 65, 18, 48, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // 体（丸みのある優しいシルエット）
+      ctx.fillStyle = shirtColor;
+      ctx.beginPath();
+      ctx.roundRect(-34, -8, 68, 80, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      // 腕（ポーズに応じた動き）
+      ctx.strokeStyle = '#4A3B32';
+      ctx.lineWidth = 3.5;
+      ctx.fillStyle = shirtColor;
+      if (pose.includes('raise_hand')) {
+        // 片手をまっすぐ挙げる
+        ctx.beginPath();
+        ctx.roundRect(-48, 0, 16, 46, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.roundRect(30, -68, 16, 66, 8);
+        ctx.fill();
+        ctx.stroke();
+        // 手のひら
+        ctx.fillStyle = '#FFE0C2';
+        ctx.beginPath();
+        ctx.arc(38, -72, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (pose.includes('wave') || pose.includes('cheer')) {
+        ctx.beginPath();
+        ctx.roundRect(-52, -26, 16, 48, 8);
+        ctx.roundRect(36, -26, 16, 48, 8);
+        ctx.fill();
+        ctx.stroke();
+      } else if (pose.includes('cover_ears')) {
+        ctx.beginPath();
+        ctx.roundRect(-54, -48, 16, 48, 8);
+        ctx.roundRect(38, -48, 16, 48, 8);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.roundRect(-48, 2, 16, 48, 8);
+        ctx.roundRect(32, 2, 16, 48, 8);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 頭部（色鉛筆・水彩風の柔らかな肌色）
+      ctx.fillStyle = '#FFE2C6';
+      ctx.strokeStyle = '#4A3B32';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, -48, 42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 髪の毛
+      ctx.fillStyle = '#4E3B31';
+      ctx.beginPath();
+      ctx.arc(0, -54, 43, Math.PI, Math.PI * 2);
+      ctx.quadraticCurveTo(38, -32, 34, -44);
+      ctx.quadraticCurveTo(0, -62, -34, -44);
+      ctx.quadraticCurveTo(-38, -32, -43, -54);
+      ctx.fill();
+      ctx.stroke();
+
+      // ほっぺの赤み
+      ctx.fillStyle = 'rgba(255, 138, 128, 0.42)';
+      ctx.beginPath();
+      ctx.arc(-22, -38, 8, 0, Math.PI * 2);
+      ctx.arc(22, -38, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 目と眉と口（表情を描き分け）
+      ctx.fillStyle = '#3E2E26';
+      ctx.strokeStyle = '#3E2E26';
+      ctx.lineWidth = 3;
+
+      if (face === 'cry' || face === 'sad') {
+        // 悲しい・泣いている表情
+        ctx.beginPath();
+        ctx.moveTo(-22, -52);
+        ctx.lineTo(-10, -48);
+        ctx.moveTo(22, -52);
+        ctx.lineTo(10, -48);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-15, -44, 4, 0, Math.PI * 2);
+        ctx.arc(15, -44, 4, 0, Math.PI * 2);
+        ctx.fill();
+        // 涙
+        ctx.fillStyle = '#4FC3F7';
+        ctx.beginPath();
+        ctx.arc(-18, -34, 3.5, 0, Math.PI * 2);
+        ctx.arc(18, -34, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        // 口
+        ctx.beginPath();
+        ctx.arc(0, -24, 9, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+      } else if (face === 'troubled' || face === 'frustrated' || face === 'angry_calm' || face === 'nervous_calm') {
+        // 困り顔・深呼吸・落ち着こうとしている表情
+        ctx.beginPath();
+        ctx.moveTo(-22, -55);
+        ctx.lineTo(-10, -51);
+        ctx.moveTo(22, -55);
+        ctx.lineTo(10, -51);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-15, -45, 4.2, 0, Math.PI * 2);
+        ctx.arc(15, -45, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(0, -27, 6, 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // 穏やかな笑顔・集中顔
+        ctx.beginPath();
+        ctx.arc(-15, -46, 4.5, 0, Math.PI * 2);
+        ctx.arc(15, -46, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        // 目のハイライト
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(-16.5, -47.5, 1.6, 0, Math.PI * 2);
+        ctx.arc(13.5, -47.5, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        // 笑顔の口
+        ctx.beginPath();
+        ctx.arc(0, -31, 11, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // 主人公と相手キャラクターの配置
+    if (scene.p2) {
+      drawCharacter(225, 285, { ...scene.p1, isSecond: false });
+      drawCharacter(415, 275, { ...scene.p2, isSecond: true });
+    } else {
+      drawCharacter(320, 285, { ...scene.p1, isSecond: false });
+    }
+
+    // 机（desk: true の場合）
+    if (scene.p1 && scene.p1.desk) {
+      ctx.fillStyle = '#D7B384';
+      ctx.strokeStyle = '#6D4C2F';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.roundRect(145, 325, 175, 22, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillRect(160, 347, 14, 75);
+      ctx.fillRect(290, 347, 14, 75);
+    }
+
+    // やさしい紙のフレーム枠
+    ctx.strokeStyle = 'rgba(214, 192, 158, 0.7)';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
+
+    resolve(canvas.toDataURL('image/jpeg', 0.86));
+  });
+}
+
+// Nano Banana (gemini-3.1-flash-image / gemini-2.5-flash-image) による日本の教科書風イラスト生成
 async function getOrGenerateTextbookIllustration(card, forceRegenerate = false) {
   if (!forceRegenerate) {
     const cached = await IllustDB.get(card.id);
@@ -2548,8 +2932,14 @@ async function getOrGenerateTextbookIllustration(card, forceRegenerate = false) 
   }
 
   const taskPromise = (async () => {
-    const apiKey = ""; // Canvas実行時に自動提供される
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+    const apiKey = getUserApiKey();
+
+    // APIキーが未設定の場合は、内蔵の教科書風イラスト描画エンジンで即座に高品質画像を生成・保存
+    if (!apiKey) {
+      const builtinUrl = await renderBuiltinTextbookIllustration(card);
+      await IllustDB.set(card.id, builtinUrl);
+      return builtinUrl;
+    }
 
     const fullPrompt = [
       "Japanese elementary school moral education and life skills textbook illustration style.",
@@ -2571,15 +2961,31 @@ async function getOrGenerateTextbookIllustration(card, forceRegenerate = false) 
       }
     };
 
-    const result = await fetchWithBackoff(apiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
+    const models = ["gemini-3.1-flash-image", "gemini-2.5-flash-image"];
+    let result = null;
+    let lastError = null;
+
+    for (const modelName of models) {
+      try {
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        result = await fetchWithBackoff(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (result) break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    if (!result) {
+      throw lastError || new Error("API_REQUEST_FAILED");
+    }
 
     const part = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
     if (!part || !part.inlineData?.data) {
-      throw new Error("No image data returned");
+      throw new Error("NO_IMAGE_DATA");
     }
 
     const mimeType = part.inlineData.mimeType || "image/png";
@@ -2871,6 +3277,10 @@ function selectChoice(idx) {
 function openIndexModal(cat) {
   const modal = document.getElementById('modal-index');
   modal.classList.remove('hidden');
+  const inputEl = document.getElementById('input-gemini-apikey');
+  if (inputEl && !inputEl.value) {
+    inputEl.value = getUserApiKey();
+  }
   updateModalGradeButtons();
   filterCategory(cat || currentFilterCat || 'all');
 }
@@ -2942,20 +3352,57 @@ async function renderIndexGrid() {
     const isCurrent = card.id - 1 === currentCardIndex;
     const isCached = cachedKeys.has(card.id);
     return `
-      <button onclick="selectCardFromIndex(${card.id - 1})" class="btn-3d text-left bg-white hover:bg-amber-50 border-2 ${isCurrent ? 'border-amber-500 ring-2 ring-amber-300' : 'border-stone-200'} rounded-2xl p-2.5 shadow-sm flex flex-col justify-between gap-1.5">
-        <div class="flex items-center justify-between gap-1 w-full">
-          <span class="font-black text-stone-500 text-[clamp(10px,1.05vw,14px)]">No.${card.id} (第${weekNum}週${subNum})</span>
-          <div class="flex items-center gap-1">
-            ${isCached ? '<span title="イラスト保存済み" class="text-[11px]">🖼️</span>' : ''}
-            <span class="px-2 py-0.5 rounded-full font-bold text-[10px] border ${catBadgeColors[card.cat]}">${catShortName[card.cat]}</span>
+      <div class="bg-white hover:bg-amber-50 border-2 ${isCurrent ? 'border-amber-500 ring-2 ring-amber-300' : 'border-stone-200'} rounded-2xl p-2 shadow-sm flex flex-col justify-between gap-1.5">
+        <button onclick="selectCardFromIndex(${card.id - 1})" class="text-left w-full flex flex-col gap-1">
+          <div class="flex items-center justify-between gap-1 w-full">
+            <span class="font-black text-stone-500 text-[clamp(10px,1.05vw,14px)]">No.${card.id} (第${weekNum}週${subNum})</span>
+            <div class="flex items-center gap-1">
+              ${isCached ? '<span title="イラスト保存済み" class="text-[11px]">🖼️</span>' : ''}
+              <span class="px-2 py-0.5 rounded-full font-bold text-[10px] border ${catBadgeColors[card.cat]}">${catShortName[card.cat]}</span>
+            </div>
           </div>
+          <div class="font-black text-stone-800 text-[clamp(12px,1.25vw,17px)] leading-snug line-clamp-2">
+            ${formatRuby(card.title)}
+          </div>
+        </button>
+        <div class="flex items-center justify-end pt-1 border-t border-stone-100">
+          <button onclick="triggerManualImageUpload(${card.id}, event)" class="text-[10px] font-bold text-sky-700 hover:text-sky-900 bg-sky-50 hover:bg-sky-100 px-2 py-0.5 rounded-lg border border-sky-200">
+            📁 画像読込
+          </button>
         </div>
-        <div class="font-black text-stone-800 text-[clamp(12px,1.25vw,17px)] leading-snug line-clamp-2">
-          ${formatRuby(card.title)}
-        </div>
-      </button>
+      </div>
     `;
   }).join('');
+}
+
+// 個別カードへの画像ファイル読み込み（Gemini等で作成した画像を取り込む用）
+let pendingUploadCardId = null;
+function triggerManualImageUpload(cardId, event) {
+  if (event) event.stopPropagation();
+  pendingUploadCardId = cardId;
+  const uploader = document.getElementById('hidden-image-uploader');
+  if (uploader) {
+    uploader.value = '';
+    uploader.click();
+  }
+}
+
+function handleManualImageUpload(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file || !pendingUploadCardId) return;
+  const cardId = pendingUploadCardId;
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    const rawUrl = e.target.result;
+    const compressedUrl = await compressImageForTextbook(rawUrl);
+    await IllustDB.set(cardId, compressedUrl);
+    await renderIndexGrid();
+    if (!document.getElementById('screen-study').classList.contains('hidden') && CARDS_DATA[currentCardIndex].id === cardId) {
+      renderCurrentCard();
+    }
+    showToast(`🖼️ No.${cardId} の イラストを 登録(とうろく)しました！`);
+  };
+  reader.readAsDataURL(file);
 }
 
 // 先生用：一覧で表示中のカテゴリー（未作成分）を順番に事前生成して保存
@@ -2976,21 +3423,29 @@ async function batchGenerateVisibleCards() {
     return;
   }
 
+  const hasApiKey = Boolean(getUserApiKey());
+  if (!hasApiKey) {
+    showToast('🎨 APIキー未入力のため、内蔵(ないぞう)の 教科書風(きょうかしょふう)イラストで 一括作成(いっかつさくせい)します…', 3500);
+  }
+
   isBatchGenerating = true;
   const btn = document.getElementById('btn-batch-generate');
   const lbl = document.getElementById('label-batch-generate');
   btn.className = 'btn-3d bg-amber-500 hover:bg-amber-600 text-white font-bold px-3 py-1.5 rounded-xl shadow-sm text-[clamp(10px,1.1vw,14px)] flex items-center gap-1';
 
   let createdCount = 0;
+  let errorCount = 0;
   for (let i = 0; i < targets.length; i++) {
     if (!isBatchGenerating) break;
     lbl.textContent = `作成中 (${i + 1}/${targets.length})… 停止`;
     try {
       await getOrGenerateTextbookIllustration(targets[i], false);
       createdCount++;
-      await renderIndexGrid();
+      if (createdCount % 5 === 0 || i === targets.length - 1) {
+        await renderIndexGrid();
+      }
     } catch {
-      // エラー時は次へ進む
+      errorCount++;
     }
   }
 
@@ -3000,7 +3455,9 @@ async function batchGenerateVisibleCards() {
   await renderIndexGrid();
 
   if (createdCount > 0) {
-    showToast(`🎨 ${createdCount}枚(まい)の イラストを 作成(さくせい)しました！「完成版(かんせいばん)HTMLを 保存(ほぞん)」で ファイルに 残(のこ)せます。`);
+    showToast(`🎨 ${createdCount}枚(まい)の イラストを 作成(さくせい)しました！「完成版(かんせいばん)HTMLを 保存(ほぞん)」で ファイルに 残(のこ)せます。`, 5500);
+  } else if (errorCount > 0) {
+    showToast('⚠️ Nano Banana APIへの 接続(せつぞく)に 失敗(しっぱい)しました。APIキーの 設定(せってい)を 確認(かくにん)するか、APIキー欄(らん)を 空(から)にして 内蔵(ないぞう)イラストで 作成(さくせい)してください。', 6500);
   }
 }
 

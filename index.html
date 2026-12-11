@@ -3,6 +3,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>みんなのSSC</title>
+  <meta property="og:title" content="みんなのSSC">
+  <meta property="og:description" content="【自立活動】イラストから三択で考えるソーシャルスキルカードアプリです。">
+  <meta property="og:type" content="website">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
@@ -346,7 +349,7 @@
           <span class="w-4 h-4 rounded-full border-2 border-amber-500 bg-amber-500 transition-colors"></span>
           <span class="w-4 h-4 rounded-full border-2 border-amber-500 bg-amber-500 transition-colors"></span>
         </div>
-        <p id="passcode-error" class="min-h-[1.4em] text-rose-600 font-bold text-xs mb-2">パスコードが ちがいます</p>
+        <p id="passcode-error" class="min-h-[1.4em] text-rose-600 font-bold text-xs mb-2"></p>
 
         <!-- タッチ操作しやすいテンキー -->
         <div class="grid grid-cols-3 gap-2 w-full max-w-[260px] mb-4">
@@ -433,7 +436,7 @@
 
           <div class="flex items-center gap-2 bg-sky-50 border border-sky-300 px-3 py-1 rounded-xl text-[clamp(10px,1.05vw,13px)] text-sky-950 font-bold">
             <span>📋</span>
-            <span id="paste-target-guide">選択中: <b>No.1（①問題場面）</b> → <b>Ctrl+V</b>（貼り付け）または画像ドロップで登録</span>
+            <span id="paste-target-guide">選択中: <b>No.6（②解説場面）</b> → <b>Ctrl+V</b>（貼り付け）または画像ドロップで登録</span>
           </div>
         </div>
 
@@ -448,7 +451,7 @@
       </div>
       <div class="flex gap-1.5">
         
-        <div data-reg-slot="1" data-card-id="1" data-slot="1" onclick="selectPasteSlot(1, 1)" ondragover="event.preventDefault(); this.classList.add('bg-sky-50');" ondragleave="this.classList.remove('bg-sky-50');" ondrop="event.preventDefault(); this.classList.remove('bg-sky-50'); if(event.dataTransfer.files[0]) registerImageToSlot(1, 1, event.dataTransfer.files[0], false);" class="flex-1 min-w-0 flex flex-col border-2 ring-3 ring-amber-400 border-amber-500 rounded-xl p-1 bg-[#FAF6EC] cursor-pointer transition-all">
+        <div data-reg-slot="1" data-card-id="1" data-slot="1" onclick="selectPasteSlot(1, 1)" ondragover="event.preventDefault(); this.classList.add('bg-sky-50');" ondragleave="this.classList.remove('bg-sky-50');" ondrop="event.preventDefault(); this.classList.remove('bg-sky-50'); if(event.dataTransfer.files[0]) registerImageToSlot(1, 1, event.dataTransfer.files[0], false);" class="flex-1 min-w-0 flex flex-col border-2 rounded-xl p-1 bg-[#FAF6EC] cursor-pointer transition-all border-stone-200">
           <div class="flex items-center justify-between gap-0.5 mb-1">
             <span class="text-[10px] font-black truncate text-amber-900">①問題</span>
             <div class="flex items-center gap-0.5 shrink-0">
@@ -674,7 +677,7 @@
         </div>
       
         
-        <div data-reg-slot="1" data-card-id="6" data-slot="2" onclick="selectPasteSlot(6, 2)" ondragover="event.preventDefault(); this.classList.add('bg-sky-50');" ondragleave="this.classList.remove('bg-sky-50');" ondrop="event.preventDefault(); this.classList.remove('bg-sky-50'); if(event.dataTransfer.files[0]) registerImageToSlot(6, 2, event.dataTransfer.files[0], false);" class="flex-1 min-w-0 flex flex-col border-2 border-stone-200 hover:border-sky-400 rounded-xl p-1 bg-[#FAF6EC] cursor-pointer transition-all">
+        <div data-reg-slot="1" data-card-id="6" data-slot="2" onclick="selectPasteSlot(6, 2)" ondragover="event.preventDefault(); this.classList.add('bg-sky-50');" ondragleave="this.classList.remove('bg-sky-50');" ondrop="event.preventDefault(); this.classList.remove('bg-sky-50'); if(event.dataTransfer.files[0]) registerImageToSlot(6, 2, event.dataTransfer.files[0], false);" class="flex-1 min-w-0 flex flex-col border-2 hover:border-sky-400 rounded-xl p-1 bg-[#FAF6EC] cursor-pointer transition-all ring-3 ring-amber-400 border-amber-500">
           <div class="flex items-center justify-between gap-0.5 mb-1">
             <span class="text-[10px] font-black truncate text-emerald-900">②解説</span>
             <div class="flex items-center gap-0.5 shrink-0">

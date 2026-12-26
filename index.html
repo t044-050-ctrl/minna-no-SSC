@@ -452,7 +452,8 @@
     </div>
 
     <!-- 画面内メッセージ通知バナー（alertの代替） -->
-    <div id="toast-message" class="absolute bottom-5 left-1/2 -translate-x-1/2 z-[60] bg-stone-800/95 text-white border-2 border-amber-300 px-5 py-2.5 rounded-2xl shadow-xl font-bold text-[clamp(12px,1.3vw,18px)] text-center max-w-[88%] pointer-events-none transition-opacity duration-300 hidden">54枚の イラストを 一括登録しました！</div>
+    <div id="toast-message" class="hidden absolute bottom-5 left-1/2 -translate-x-1/2 z-[60] bg-stone-800/95 text-white border-2 border-amber-300 px-5 py-2.5 rounded-2xl shadow-xl font-bold text-[clamp(12px,1.3vw,18px)] text-center max-w-[88%] pointer-events-none transition-opacity duration-300">
+    </div>
 
   </div>
 </div>
@@ -851,7 +852,7 @@ const CARDS_DATA = [
   },
   {
     id: 27, category: 'school', categoryLabel: '学校生活(がっこうせいかつ)',
-    title: '作品(さくひん)を ほめられたとき',
+    title: 'ほめられたとき',
     situation: '図工(ずこう)で 描(か)いた 絵(え)を 見(み)て、友(とも)だちが「すごく 上手(じょうず)だね！」と 言(い)ってくれました。',
     choices: [
       { label: 'A', text: '「ありがとう！ うれしいな」と 笑顔(えがお)で 答(こた)える', isBest: true, feedback: 'すてきな 返事(へんじ)だね！ ほめてくれた 友(とも)だちも うれしくなるよ。' },
